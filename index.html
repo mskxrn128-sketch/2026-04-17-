@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>議事録生成アプリ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ローディングオーバーレイ（処理中に表示） -->
+<div class="loading-overlay" id="loading-overlay">
+  <div class="spinner"></div>
+  <div class="loading-step">
+    <div class="loading-step-title" id="loading-title">処理中<span class="loading-dots"></span></div>
+    <div class="loading-step-sub" id="loading-sub">しばらくお待ちください</div>
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- ===== ヘッダー ===== -->
+  <div class="header">
+    <div class="header-icon">📝</div>
+    <h1>議事録生成アプリ</h1>
+    <p>音声・テキストから実務で使える議事録を自動生成します</p>
+  </div>
+
+  <!-- ===== エラー表示 ===== -->
+  <div class="error-box" id="error-box">
+    <div class="error-icon">⚠️</div>
+    <div class="error-text">
+      <div class="error-title" id="error-title">エラーが発生しました</div>
+      <div class="error-detail" id="error-detail"></div>
+    </div>
+    <button class="error-close" onclick="closeError()">✕</button>
+  </div>
+
+  <!-- ===== 入力セクション ===== -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">📥 入力方法を選択</div>
+    </div>
+    <div class="card-body">
+
+      <!-- タブ切り替え -->
+      <div class="tab-list" role="tablist">
+        <button class="tab-btn active" id="tab-text"   onclick="switchTab('text')"   role="tab">✏️ テキスト</button>
+        <button class="tab-btn"        id="tab-record" onclick="switchTab('record')" role="tab">🎙️ 録音</button>
+        <button class="tab-btn"        id="tab-upload" onclick="switchTab('upload')" role="tab">📁 ファイル</button>
+      </div>
+
+      <!-- ========== タブ①：テキスト入力 ========== -->
+      <div class="tab-panel active" id="panel-text">
+        <textarea
+          class="textarea"
+          id="text-input"
+          placeholder="会議の内容・メモ・チャットログなどをここに貼り付けてください。&#10;&#10;例）&#10;田中：今月のリリース日程を決めたい。&#10;佐藤：テストが来週完了予定です。再来週の月曜はどうでしょう。&#10;田中：了解。来週末にもう一度確認の場を設けましょう。"
+          oninput="updateCharCount()"
+        ></textarea>
+        <div class="char-count"><span id="char-count">0</span> 文字</div>
+      </div>
+
+      <!-- ========== タブ②：録音 ========== -->
+      <div class="tab-panel" id="panel-record">
+        <div class="record-area">
+          <!-- 録音ボタン -->
+          <button class="record-btn" id="record-btn" onclick="toggleRecording()" title="クリックして録音開始">
+            🎙️
+          </button>
+          <div class="record-status" id="record-status">クリックして録音開始</div>
+          <div class="record-timer" id="record-timer"></div>
+
+          <!-- 録音後のプレビュー -->
+          <div class="audio-preview" id="audio-preview">
+            <audio id="audio-player" controls></audio>
+            <div class="audio-preview-label">✅ 録音完了 — 「議事録を生成」ボタンで処理します</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== タブ③：ファイルアップロード ========== -->
+      <div class="tab-panel" id="panel-upload">
+        <!-- ドラッグ&ドロップゾーン -->
+        <div class="drop-zone" id="drop-zone"
+             onclick="document.getElementById('file-input').click()"
+             ondragover="onDragOver(event)"
+             ondragleave="onDragLeave(event)"
+             ondrop="onDrop(event)">
+          <div class="drop-zone-icon">🎵</div>
+          <div class="drop-zone-text">クリックまたはドラッグ&ドロップ</div>
+          <div class="drop-zone-sub">対応形式：mp3 / wav / webm / m4a（最大25MB）</div>
+        </div>
+        <input type="file" class="file-input" id="file-input"
+               accept=".mp3,.wav,.webm,.m4a,audio/*"
+               onchange="onFileSelect(event)">
+
+        <!-- 選択済みファイル情報 -->
+        <div class="file-info" id="file-info">
+          <span>📎</span>
+          <span id="file-name"></span>
+          <button class="file-info-remove" onclick="removeFile()" title="ファイルを削除">✕</button>
+        </div>
+      </div>
+
+      <!-- 文字起こし結果（音声入力時に表示） -->
+      <div id="transcript-area" style="display:none; margin-top:16px;">
+        <div class="transcript-label">🔤 文字起こし結果（Whisper）</div>
+        <div class="transcript-box visible" id="transcript-box"></div>
+      </div>
+
+    </div><!-- /card-body -->
+  </div><!-- /card -->
+
+  <!-- ===== 生成ボタン ===== -->
+  <button class="generate-btn" id="generate-btn" onclick="generate()">
+    ✨ 議事録を生成する
+  </button>
+
+  <!-- ===== 結果セクション ===== -->
+  <div class="result-section" id="result-section">
+    <div class="card">
+      <div class="card-body">
+        <div class="result-toolbar">
+          <div class="result-label">
+            📄 生成された議事録
+            <span class="result-badge">完了</span>
+          </div>
+          <div class="toolbar-btns">
+            <button class="btn-icon" id="copy-btn" onclick="copyResult()">
+              📋 コピー
+            </button>
+            <button class="btn-icon" onclick="downloadResult()">
+              💾 保存
+            </button>
+          </div>
+        </div>
+        <div class="result-output" id="result-output"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== フッター ===== -->
+  <div class="footer">
+    Powered by Claude API &amp; Whisper API
+  </div>
+
+</div><!-- /layout -->
+
+<script src="script.js"></script>
+</body>
+</html>
